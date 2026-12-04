@@ -1,0 +1,41 @@
+"""Public interface, re-exported from the implementation module."""
+
+from .prefix import (
+    VERSION,
+    MIN_PREFIX,
+    MAX_PREFIX,
+    MIN_PORT,
+    MAX_PORT,
+    MAX_SPAN,
+    PROTOS,
+    STATES,
+    EVENTS,
+    parse_prefix,
+    parse_rule,
+    map_address,
+    map_port,
+    rule_mac,
+    verify_mac,
+    nat_step,
+    evaluate,
+)
+
+__all__ = [
+    "VERSION",
+    "MIN_PREFIX",
+    "MAX_PREFIX",
+    "MIN_PORT",
+    "MAX_PORT",
+    "MAX_SPAN",
+    "PROTOS",
+    "STATES",
+    "EVENTS",
+    "parse_prefix",
+    "parse_rule",
+    "map_address",
+    "map_port",
+    "rule_mac",
+    "verify_mac",
+    "nat_step",
+    "evaluate",
+]
