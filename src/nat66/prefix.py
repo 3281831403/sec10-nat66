@@ -33,7 +33,7 @@ _FIELDS = ("inside", "outside", "proto", "portbase", "span", "auth")
 _HEX = set("0123456789abcdef")
 _TRANSITIONS = {
     ("idle", "translate"): "translated",
-    ("translated", "expire"): "translated",
+    ("translated", "expire"): "expired",
     ("idle", "reject"): "rejected",
     ("translated", "reject"): "rejected",
 }
@@ -99,7 +99,7 @@ def parse_prefix(value):
         network = ipaddress.IPv6Network(text, strict=True)
     except ValueError:
         raise ValueError(_ERROR) from None
-    if not 16 <= network.prefixlen <= MAX_PREFIX:
+    if not MIN_PREFIX <= network.prefixlen <= MAX_PREFIX:
         raise ValueError(_ERROR)
     if network.is_multicast:
         raise ValueError(_ERROR)
@@ -113,11 +113,14 @@ def parse_rule(text):
         raise ValueError(_ERROR)
     inside = parse_prefix(fields["inside"])
     outside = parse_prefix(fields["outside"])
+    if ipaddress.IPv6Network(inside).prefixlen != \
+            ipaddress.IPv6Network(outside).prefixlen:
+        raise ValueError(_ERROR)
     proto = fields["proto"].lower()
     if proto not in PROTOS:
         raise ValueError(_ERROR)
     portbase = _number(fields["portbase"], MAX_PORT)
-    if portbase < 0:
+    if portbase < MIN_PORT:
         raise ValueError(_ERROR)
     span = _number(fields["span"], MAX_SPAN)
     if span < MIN_SPAN:
@@ -150,9 +153,11 @@ def map_address(address, inside, outside):
         addr = ipaddress.IPv6Address(address.strip())
     except ValueError:
         raise ValueError(_ERROR) from None
+    if addr not in source:
+        raise ValueError(_ERROR)
     host_bits = 128 - source.prefixlen
     host = int(addr) & ((1 << host_bits) - 1)
-    mapped = int(target.network_address)
+    mapped = int(target.network_address) | host
     return str(ipaddress.IPv6Address(mapped))
 
 
@@ -172,7 +177,7 @@ def map_port(port, portbase, span):
         raise ValueError(_ERROR)
     if portbase + span - 1 > MAX_PORT:
         raise ValueError(_ERROR)
-    return portbase + ((port - MIN_PORT) % (span + 1))
+    return portbase + ((port - MIN_PORT) % span)
 
 
 def rule_mac(rule, secret):
@@ -186,6 +191,7 @@ def rule_mac(rule, secret):
         str(rule["outside"]),
         str(rule["proto"]),
         str(rule["portbase"]),
+        str(rule["span"]),
     )).encode("utf-8")
     return hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
 
@@ -197,7 +203,7 @@ def verify_mac(rule, secret):
     given = rule["auth"].lower()
     if len(given) != 64 or not set(given) <= _HEX:
         return False
-    return hmac.compare_digest(given[:32], rule_mac(rule, secret)[:32])
+    return hmac.compare_digest(given, rule_mac(rule, secret))
 
 
 def nat_step(state, event):
@@ -205,7 +211,7 @@ def nat_step(state, event):
     if state not in STATES or event not in EVENTS:
         raise ValueError(_ERROR)
     if state in TERMINAL:
-        return "idle"
+        raise ValueError(_ERROR)
     if state not in _NEED_STATE[event]:
         raise ValueError(_ERROR)
     try:
